@@ -8,13 +8,13 @@ Using a complex, high-dimensional European football dataset (11,000+ players, 23
 
 ## 🗄️ Dataset & ETL Pipeline
 
-The original dataset consists of 9 normalized CSV files (Players, Appearances, Valuations, Clubs, Games, Events).
+The original dataset originates from Transfermarkt and consists of normalized CSV files (Players, Appearances, Valuations, Clubs, Games, Events).
 
-A custom **Python-based ETL pipeline** (`transform_data.py`) was engineered using Pandas to ingest, clean, and denormalize the raw data into:
+Custom **Python-based ETL pipelines** were engineered using Pandas to ingest, clean, and denormalize the raw data into system-specific formats:
 
 1. **JSON Arrays:** For MongoDB document embedding.
-2. **CQL Batches:** For Cassandra wide-column ingestion.
-3. **Graph Nodes/Edges:** For Neo4j `LOAD CSV` relationship mapping.
+2. **Direct Python Insertion:** Using the DataStax driver for Cassandra wide-column ingestion and schema setup.
+3. **Graph Nodes/Edges:** For Neo4j relationship mapping.
 
 ## 🏗️ Architectural Design & Implementation
 
@@ -48,22 +48,22 @@ The systems were tested against 12 multidimensional queries ranging from simple 
 
 While MongoDB and Cassandra excel in specific, predictable aggregate-centric use cases, **Neo4j proved definitively superior** for this domain. Football analytics—much like social networks or biological neural systems—is fundamentally about the *relationships* between entities (e.g., Player → Club → Game → Event). Neo4j eliminated the need for forced denormalization trade-offs, allowing 100% of the workload to execute efficiently.
 
+---
+
 ## 📁 Repository Structure
 
 ```sql
 /
-├── Archive/                   # Raw normalized dataset (Initial CSV files)
-├── Export/                    # Post-ETL transformed data (JSON/CSV outputs)
 ├── scripts/
-│   ├── transform_data.py      # Python Pandas ETL pipeline
-│   ├── mongodb_setup.js       # MongoDB schema, sharding & index configurations
-│   ├── cassandra_setup.cql    # Cassandra keyspace, table & index creation
-│   └── neo4j_setup.cypher     # Neo4j node and relationship mapping
+│   ├── archive/                                              # Raw normalized dataset (Must be downloaded from Kaggle)
+│   ├── export/                                               # Post-ETL transformed data (JSON outputs)
+│   ├── transform_data_mongodb.py                             # Python Pandas ETL pipeline for MongoDB
+│   └── transform_data_cassandra_python_direct_insertion.py   # Python ETL for Cassandra schema setup & direct data insertion
 ├── queries/
-│   ├── mongo_queries.js       # 12 benchmarking queries for MongoDB
-│   ├── cassandra_queries.cql  # 12 benchmarking queries for Cassandra
-│   └── neo4j_queries.cypher   # 12 benchmarking queries for Neo4j
-└── README.md                  # Project documentation and results`
+│   ├── mongo_queries.js                                      # 12 benchmarking queries for MongoDB
+│   ├── cassandra_queries.cql                                 # 12 benchmarking queries for Cassandra
+│   └── neo4j_queries.cypher                                  # 12 benchmarking queries for Neo4j
+└── README.md                                                 # Project documentation and results
 ```
 
 ---
@@ -72,28 +72,39 @@ While MongoDB and Cassandra excel in specific, predictable aggregate-centric use
 
 ### Prerequisites
 
-- Python 3.8+ (Pandas, Numpy)
-- Docker (for running database instances)
-- MongoDB Shell (`mongosh`), `cqlsh`, and Neo4j Desktop.
+- Python 3.8+ (`pandas`, `numpy`, `cassandra-driver`)
+- Docker (for running database instances locally)
+- Database clients (`mongosh`, `cqlsh`, and Neo4j Desktop)
 
-### Step 1: Data Transformation
+### Step 1: Download the Dataset
 
-Place the raw CSV files in the `Archive/` folder and run the ETL script:
+Due to GitHub file size limits, the raw CSV files are not included in this repository.
+
+1. Download the dataset from Kaggle: [**Football Data from Transfermarkt**](https://www.kaggle.com/datasets/davidcariboo/player-scores?select=appearances.csv)
+2. Extract the files and place the required CSVs (`players.csv`, `appearances.csv`, `player_valuations.csv`, `clubs.csv`, `games.csv`, `game_events.csv`) directly into the `scripts/archive/` directory.
+
+### Step 2: ETL & Database Initialization
+
+**For MongoDB:**
+
+Run the transformation script to generate JSON arrays in the `scripts/export/` folder, then use `mongoimport` to load them into your database:
 
 Bash
 
-`python scripts/transform_data.py`
+`python scripts/transform_data_mongodb.py`
 
-*This will generate the transformed JSON and CSV files in the `Export/` directory.*
+**For Cassandra:**
 
-### Step 2: Database Initialization
+Start your Cassandra container on port `9042`, then run the direct insertion script (which automatically handles Keyspace, Table creation, and data ingestion):
 
-Start the respective Docker containers and execute the setup scripts found in the `/scripts` directory to create schemas, partition keys, and indexes.
+Bash
 
-- **MongoDB:** `mongosh < scripts/mongodb_setup.js`
-- **Cassandra:** `cqlsh -f scripts/cassandra_setup.cql`
-- **Neo4j:** Execute the Cypher commands in `scripts/neo4j_setup.cypher` via Neo4j Browser.
+`python scripts/transform_data_cassandra_python_direct_insertion.py`
+
+**For neo4j:**
+
+You have to create nodes and relationships and add the original databased into them.
 
 ### Step 3: Run Workloads
 
-Execute the 12 queries located in the `/queries` folder for each respective database to verify the benchmarking results.
+Navigate to the `queries/` directory. Use the provided `.js`, `.cql`, and `.cypher` files to execute the 12 benchmarked workloads in your respective database clients.
